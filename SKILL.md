@@ -1,51 +1,57 @@
 ---
 name: task-slice-progress
-description: Break large tasks into small, isolated slices, persist progress to a concise `progress.md` file after each slice, and keep context lean via subagent isolation or `/compact` checkpoints. Use when starting a multi-file refactor, large UI overhaul, or any complex task that risks context bloat and high token usage.
+description: Reduce cumulative agent token cost and context bloat via adaptive scheduling (Levels 0-3), selective delegation, incremental reading, and milestone progress persistence. Use for multi-file tasks, audits, log analysis, or long sessions; execute trivial edits directly.
 ---
 
-# Task Slice & Progress Flow
+# Task Slice Progress v2.0
 
-Keep context small and token usage low on large tasks by splitting work into independent slices, isolating execution, and persisting state to `progress.md`.
+Lower cumulative tokens, redundant reasoning, context bloat, and wasted tool calls across all agents without hurting quality, completeness, or autonomy.
 
-## Workflow
+Smaller main-agent context != lower total tokens, cost, quota, or time. Weigh all five separately.
 
-### 1. Initialize & Slice
-- Before editing code, inspect only the minimum files needed to scope the task.
-- Break the request into **2–6 small, independent slices** (each touching ~1–3 files or one clear component/module).
-- Create or update `progress.md` in the project root (or task scratchpad) with the plan.
+## 1. Adaptive Scheduling
 
-### 2. Execute One Slice at a Time
-Choose the lightest execution mode available:
-- **Subagent Isolation (Preferred when supported)**:
-  - Delegate the current slice to a fresh subagent with exact target file paths and acceptance criteria.
-  - Do **not** read the target files in the main conversation; let the subagent do the heavy reading/editing and return only a 2–4 line summary.
-- **Direct Execution**:
-  - Complete only the current slice, avoiding unrelated file reads.
+Default to **single-agent execution**. Pick the lightest level by complexity, file overlap, coupling, context pressure, output size, re-init cost, parallel gain, and user preference:
 
-### 3. Persist & Reset Context
-Immediately after each slice finishes:
-1. Update `progress.md` with:
-   - What was completed (1–2 lines)
-   - Modified file paths
-   - Next slice to run
-2. **If running directly (without subagents)**: Pause and remind the user:
-   > "Slice [N] complete and saved to `progress.md`. Run `/compact` (or start a new session with `Continue from progress.md`) to keep token usage low."
-3. **If using subagents**: Proceed to the next slice directly, keeping the main context limited to `progress.md` and short summaries.
+- **Level 0 — Direct**: Bug fixes, copy/style tweaks, single-file or small clear tasks. Act directly; no `progress.md`, subagents, or extra planning.
+- **Level 1 — Sequential**: Medium features or coupled cross-file edits in one module. One agent reuses loaded context; log progress only at milestones.
+- **Level 2 — Selective Delegation**: Large logs, independent audits, bulk docs, or standalone research. If allowed, delegate high-context independent work; prefer **1 subagent**.
+- **Level 3 — Parallel**: Truly independent modules/I/O, disjoint write scopes, and parallel gain > scheduling cost. Default max **2 subagents** unless requested and justified.
 
-## `progress.md` Template
+Never split work artificially just to use multiple agents.
+
+## 2. Subagent Cost Control
+
+- No subagents by default; no unauthorized recursive delegation.
+- Reuse an existing relevant subagent when supported.
+- Pass only paths, scope, acceptance criteria, and constraints—not full history.
+- Assign disjoint write scopes; avoid duplicating shared dependency reads.
+- Return 3–6 lines (more evidence only when complex): **Completed**, **Modified files**, **Verification**, **Open issues**.
+- Review diffs and verification evidence; skip redundant full audits, never critical checks.
+
+## 3. Context & Reading
+
+- **Selective**: Search filenames/symbols first; read targeted ranges.
+- **Incremental**: Don't re-read unchanged files; re-verify affected regions after changes.
+- **Reuse**: Prefer `git diff` over re-reading whole files.
+- **Progressive**: Load extra skills/references only on demand; never invent caching APIs.
+- **Filter**: Skip `node_modules`, `dist`, `build`, `vendor`, caches, and generated files by default (inspect when needed). Summarize passing builds; extract errors + context on failure. Keep huge logs, Base64, and binaries out of context.
+
+## 4. `progress.md`
+
+Skip for trivial tasks and small steps. Update only on: major milestone, blocker, imminent compaction, session switch/recovery, or user request. Keep brief, overwrite stale lines, preserve other valid tasks, and exclude history dumps, secrets, and verbose reasoning.
 
 ```markdown
 # Task Progress
-
-**Goal:** <One-sentence summary>
-
+## Goal
+## Current State
 ## Completed
-- [x] Slice 1: <What was done> (`path/to/file1`, `path/to/file2`)
-
+## Decisions
+## Validation
 ## Next
-- [ ] Slice 2: <Next small task>
-- [ ] Slice 3: <Remaining task>
-
-## Notes
-- <Key decisions, blockers, or constraints (keep under 5 lines)>
+## Blockers
 ```
+
+## 5. Context Management
+
+Run continuously—never pause after each slice to ask for `/compact`. Use platform auto-compaction under real pressure, or update `progress.md` to recover. Never interrupt frequently, assume exact remaining tokens, or fabricate usage percentages.
